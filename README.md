@@ -96,6 +96,18 @@ O frontend e a API podem ser hospedados separadamente:
 - backend: execute `npm run prisma:deploy` antes de iniciar a nova versão;
 - Android: compile com `PULSE_API_URL=https://api.seudominio.com/` e `PULSE_DEMO_MODE=false`.
 
+Os arquivos `docker-compose.prod.yml`, `Caddyfile` e `.env.production.example`
+formam a configuração de produção. O Compose não publica PostgreSQL nem Express
+diretamente; somente o Caddy recebe tráfego nas portas 80/443. Ele também cria
+backups locais diários com retenção configurável. Mantenha ainda uma cópia fora
+da VM, pois um volume local não protege contra a perda da máquina.
+
+Para criar o primeiro administrador, preencha temporariamente as variáveis
+`ADMIN_BOOTSTRAP_*`, execute o perfil `bootstrap` uma única vez e depois remova
+essas quatro variáveis. O comando recusa senhas fracas, não imprime a senha e
+não altera credenciais de um administrador já existente. Nunca execute o seed
+de demonstração em produção.
+
 Use HTTPS tanto no site quanto na API. Consulte [backend/README.md](backend/README.md) para o contrato completo, migrations, Docker e checklist de produção.
 
 ## Verificação

@@ -9,6 +9,7 @@ const schema = z.object({
   PUBLIC_WEB_URL: z.string().url().default('http://localhost:4173'),
   JWT_EXPIRES_IN: z.string().regex(/^\d+[smhd]$/).default('8h'),
   TRUST_PROXY: z.enum(['true', 'false']).default('false'),
+  ENABLE_API_DOCS: z.enum(['true', 'false']).default('true'),
 })
 
 export const env = schema.parse(process.env)

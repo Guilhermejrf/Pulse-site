@@ -32,6 +32,8 @@ jobs:
       FRONTEND_ORIGIN: http://localhost:4173
       PUBLIC_WEB_URL: http://localhost:4173
       TRUST_PROXY: "false"
+      ENABLE_API_DOCS: "true"
+      VITE_API_URL: https://api.example.test
 
     steps:
       - uses: actions/checkout@v4

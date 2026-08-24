@@ -28,7 +28,7 @@ app.use(cors({ origin(origin, callback) { if (!origin || allowedOrigins.includes
 app.use(express.json({ limit: '32kb' }))
 app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false }))
 app.get('/health', async (_, res) => { try { await prisma.$queryRaw`SELECT 1`; res.json({ status: 'ok', database: 'connected' }) } catch { res.status(503).json({ status: 'degraded', database: 'unavailable' }) } })
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapi, { explorer: true }))
+if (env.ENABLE_API_DOCS === 'true') app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapi, { explorer: true }))
 app.post('/api/auth/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false }))
 app.use('/api/auth', authRouter)
 app.use('/api/public', publicRouter)

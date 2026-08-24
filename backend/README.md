@@ -33,6 +33,7 @@ docker compose up --build
 | `PUBLIC_WEB_URL` | Origem pública do site, usada para gerar a URL gravada na pulseira |
 | `FRONTEND_ORIGIN` | Origens CORS separadas por vírgula |
 | `TRUST_PROXY` | `true` quando a hospedagem usa proxy reverso confiável |
+| `ENABLE_API_DOCS` | `false` em produção para não publicar o Swagger |
 | `PORT` | Porta HTTP fornecida pela hospedagem |
 
 Nunca coloque `.env`, senha do banco ou JWT no Git.
