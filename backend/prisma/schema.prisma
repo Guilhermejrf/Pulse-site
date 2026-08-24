@@ -1,0 +1,159 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  DONOR
+  HEMOPE_OPERATOR
+  ADMIN
+}
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+enum CardStatus {
+  UNREGISTERED
+  ACTIVE
+  BLOCKED
+  UNLINKED
+}
+enum DonationType {
+  WHOLE_BLOOD
+  PLATELETS
+  PLASMA
+}
+enum NfcLogAction {
+  REGISTERED
+  RECONFIGURED
+  UNLINKED
+  BLOCKED
+  ACTIVATED
+}
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+}
+
+model User {
+  id                String                 @id @default(cuid())
+  name              String
+  email             String                 @unique
+  passwordHash      String                 @map("password_hash")
+  role              Role                   @default(DONOR)
+  status            UserStatus             @default(ACTIVE)
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+  donorProfile      DonorProfile?
+  nfcCards          NfcCard[]              @relation("CardOwner")
+  operatedLogs      NfcConfigurationLog[]  @relation("OperatorLogs")
+  donations         Donation[]             @relation("DonorDonations")
+  operatedDonations Donation[]             @relation("OperatorDonations")
+  achievements      UserAchievement[]
+  campaignLinks     CampaignParticipant[]
+  @@map("users")
+}
+
+model DonorProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique @map("user_id")
+  bloodType       String?  @map("blood_type")
+  bloodTypePublic Boolean  @default(false) @map("blood_type_public")
+  donorCode       String?  @unique @map("donor_code")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("donor_profiles")
+}
+
+model NfcCard {
+  id               String                @id @default(cuid())
+  uid              String                @unique
+  publicIdentifier String                @unique @map("public_identifier")
+  userId           String?               @map("user_id")
+  status           CardStatus            @default(UNREGISTERED)
+  publicUrl        String                @map("public_url")
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+  user             User?                 @relation("CardOwner", fields: [userId], references: [id], onDelete: SetNull)
+  logs             NfcConfigurationLog[]
+  donations        Donation[]
+  @@map("nfc_cards")
+}
+
+model NfcConfigurationLog {
+  id         String       @id @default(cuid())
+  tagId      String       @map("tag_id")
+  userId     String?      @map("user_id")
+  operatorId String       @map("operator_id")
+  action     NfcLogAction
+  createdAt  DateTime     @default(now()) @map("created_at")
+  tag        NfcCard      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  operator   User         @relation("OperatorLogs", fields: [operatorId], references: [id])
+  @@map("nfc_configuration_logs")
+}
+
+model Donation {
+  id             String       @id @default(cuid())
+  userId         String       @map("user_id")
+  nfcCardId      String       @map("nfc_card_id")
+  operatorId     String       @map("operator_id")
+  hemocenterName String       @default("HEMOPE") @map("hemocenter_name")
+  donationType   DonationType @map("donation_type")
+  donationDate   DateTime     @default(now()) @map("donation_date")
+  idempotencyKey String       @unique @map("idempotency_key")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  user           User         @relation("DonorDonations", fields: [userId], references: [id])
+  nfcCard        NfcCard      @relation(fields: [nfcCardId], references: [id])
+  operator       User         @relation("OperatorDonations", fields: [operatorId], references: [id])
+  @@map("donations")
+}
+
+model Achievement {
+  id                String            @id @default(cuid())
+  name              String            @unique
+  description       String
+  requiredDonations Int               @map("required_donations")
+  icon              String?
+  userAchievements  UserAchievement[]
+  @@map("achievements")
+}
+
+model UserAchievement {
+  id            String      @id @default(cuid())
+  userId        String      @map("user_id")
+  achievementId String      @map("achievement_id")
+  unlockedAt    DateTime    @default(now()) @map("unlocked_at")
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  @@unique([userId, achievementId])
+  @@map("user_achievements")
+}
+
+model Campaign {
+  id           String                @id @default(cuid())
+  name         String
+  description  String?
+  goal         Int
+  startDate    DateTime              @map("start_date")
+  endDate      DateTime              @map("end_date")
+  status       CampaignStatus        @default(DRAFT)
+  participants CampaignParticipant[]
+  @@map("campaigns")
+}
+
+model CampaignParticipant {
+  id         String   @id @default(cuid())
+  campaignId String   @map("campaign_id")
+  userId     String   @map("user_id")
+  joinedAt   DateTime @default(now()) @map("joined_at")
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([campaignId, userId])
+  @@map("campaign_participants")
+}
