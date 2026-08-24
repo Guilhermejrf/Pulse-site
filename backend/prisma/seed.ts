@@ -11,7 +11,15 @@ async function main() {
   const first = await prisma.achievement.upsert({ where: { name: 'Primeira Doação' }, update: {}, create: { name: 'Primeira Doação', description: 'Primeira doação realizada.', requiredDonations: 1, icon: 'heart' } })
   const gold = await prisma.achievement.upsert({ where: { name: 'Doador Ouro' }, update: {}, create: { name: 'Doador Ouro', description: '5 doações realizadas.', requiredDonations: 5, icon: 'medal' } })
   const diamond = await prisma.achievement.upsert({ where: { name: '50 doações' }, update: {}, create: { name: '50 doações', description: 'Marco de 50 doações realizadas.', requiredDonations: 50, icon: 'certificate' } })
-  const card = await prisma.nfcCard.upsert({ where: { uid: '04:A1:B2:C3:D4' }, update: { userId: donor.id, publicIdentifier: 'PULSE-001', publicUrl: 'http://localhost:4173/p/PULSE-001', status: 'ACTIVE' }, create: { uid: '04:A1:B2:C3:D4', userId: donor.id, publicIdentifier: 'PULSE-001', publicUrl: 'http://localhost:4173/p/PULSE-001', status: 'ACTIVE' } })
+  const publicToken = 'pulse-demo-public-token-001'
+  const card = await prisma.nfcCard.upsert({
+    where: { uid: '04A1B2C3D4' },
+    update: { userId: donor.id, publicIdentifier: 'PULSE-001', publicToken, legacyPublicIdEnabled: false, publicUrl: `http://localhost:4173/p/${publicToken}`, status: 'ACTIVE', writtenAt: new Date(), configuredById: admin.id },
+    create: { uid: '04A1B2C3D4', userId: donor.id, publicIdentifier: 'PULSE-001', publicToken, legacyPublicIdEnabled: false, publicUrl: `http://localhost:4173/p/${publicToken}`, status: 'ACTIVE', writtenAt: new Date(), configuredById: admin.id },
+  })
+  const activationLog = await prisma.nfcConfigurationLog.findFirst({ where: { tagId: card.id, action: 'WRITE_CONFIRMED' } })
+  if (!activationLog) await prisma.nfcConfigurationLog.create({ data: { tagId: card.id, userId: donor.id, newUserId: donor.id, operatorId: admin.id, action: 'WRITE_CONFIRMED', metadata: { seed: true } } })
+  await prisma.$executeRawUnsafe(`SELECT setval('nfc_card_code_seq', COALESCE((SELECT MAX(CAST(SUBSTRING("public_identifier" FROM '^PULSE-([0-9]+)$') AS INTEGER)) FROM "nfc_cards" WHERE "public_identifier" ~ '^PULSE-[0-9]+$'), 0) + 1, false)`)
   for (let index = 1; index <= 50; index += 1) await prisma.donation.upsert({ where: { idempotencyKey: `seed-pulse-001-${index}` }, update: {}, create: { userId: donor.id, nfcCardId: card.id, operatorId: admin.id, donationType: 'WHOLE_BLOOD', donationDate: new Date(2023, (index - 1) % 12, 1 + (index % 26)), idempotencyKey: `seed-pulse-001-${index}` } })
   for (const achievement of [first, gold, diamond]) await prisma.userAchievement.upsert({ where: { userId_achievementId: { userId: donor.id, achievementId: achievement.id } }, update: {}, create: { userId: donor.id, achievementId: achievement.id } })
   let campaign = await prisma.campaign.findFirst({ where: { name: 'Doe Sangue' } }); if (!campaign) campaign = await prisma.campaign.create({ data: { name: 'Doe Sangue', description: 'Campanha de incentivo à doação de sangue.', goal: 500, startDate: new Date(2026, 0, 1), endDate: new Date(2026, 11, 31), status: 'ACTIVE' } })

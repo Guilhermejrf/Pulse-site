@@ -1,0 +1,36 @@
+services:
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: pulse
+      POSTGRES_USER: pulse
+      POSTGRES_PASSWORD: pulse_dev_password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulse -d pulse"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "5432:5432"
+    volumes:
+      - pulse_postgres:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: ./backend
+    environment:
+      DATABASE_URL: postgresql://pulse:pulse_dev_password@database:5432/pulse?schema=public
+      JWT_SECRET: local-docker-secret-change-before-production
+      JWT_EXPIRES_IN: 8h
+      FRONTEND_ORIGIN: http://localhost:4173
+      PUBLIC_WEB_URL: http://localhost:4173
+      TRUST_PROXY: "false"
+      PORT: 3000
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+
+volumes:
+  pulse_postgres:

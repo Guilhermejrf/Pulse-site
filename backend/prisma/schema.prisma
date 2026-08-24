@@ -12,28 +12,47 @@ enum Role {
   HEMOPE_OPERATOR
   ADMIN
 }
+
 enum UserStatus {
   ACTIVE
   INACTIVE
 }
+
 enum CardStatus {
   UNREGISTERED
+  PENDING_WRITE
   ACTIVE
   BLOCKED
   UNLINKED
+  PENDING_RECONFIGURATION
+  WRITE_FAILED
 }
+
 enum DonationType {
   WHOLE_BLOOD
   PLATELETS
   PLASMA
 }
+
 enum NfcLogAction {
+  LINK
+  WRITE_CONFIRMED
+  WRITE_FAILED
+  RECONFIGURE_REQUESTED
   REGISTERED
   RECONFIGURED
   UNLINKED
   BLOCKED
   ACTIVATED
 }
+
+enum ReconfigurationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
 enum CampaignStatus {
   DRAFT
   ACTIVE
@@ -41,21 +60,27 @@ enum CampaignStatus {
 }
 
 model User {
-  id                String                 @id @default(cuid())
-  name              String
-  email             String                 @unique
-  passwordHash      String                 @map("password_hash")
-  role              Role                   @default(DONOR)
-  status            UserStatus             @default(ACTIVE)
-  createdAt         DateTime               @default(now()) @map("created_at")
-  updatedAt         DateTime               @updatedAt @map("updated_at")
-  donorProfile      DonorProfile?
-  nfcCards          NfcCard[]              @relation("CardOwner")
-  operatedLogs      NfcConfigurationLog[]  @relation("OperatorLogs")
-  donations         Donation[]             @relation("DonorDonations")
-  operatedDonations Donation[]             @relation("OperatorDonations")
-  achievements      UserAchievement[]
-  campaignLinks     CampaignParticipant[]
+  id                 String                      @id @default(cuid())
+  name               String
+  email              String                      @unique
+  passwordHash       String                      @map("password_hash")
+  role               Role                        @default(DONOR)
+  status             UserStatus                  @default(ACTIVE)
+  createdAt          DateTime                    @default(now()) @map("created_at")
+  updatedAt          DateTime                    @updatedAt @map("updated_at")
+  donorProfile       DonorProfile?
+  nfcCards           NfcCard[]                   @relation("CardOwner")
+  configuredCards    NfcCard[]                   @relation("CardConfiguredBy")
+  operatedLogs       NfcConfigurationLog[]       @relation("OperatorLogs")
+  previousNfcLogs    NfcConfigurationLog[]       @relation("PreviousCardOwner")
+  newNfcLogs         NfcConfigurationLog[]       @relation("NewCardOwner")
+  requestedReconfigs NfcReconfigurationRequest[] @relation("RequestedReconfiguration")
+  approvedReconfigs  NfcReconfigurationRequest[] @relation("ApprovedReconfiguration")
+  donations          Donation[]                  @relation("DonorDonations")
+  operatedDonations  Donation[]                  @relation("OperatorDonations")
+  achievements       UserAchievement[]
+  campaignLinks      CampaignParticipant[]
+
   @@map("users")
 }
 
@@ -68,34 +93,73 @@ model DonorProfile {
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@map("donor_profiles")
 }
 
 model NfcCard {
-  id               String                @id @default(cuid())
-  uid              String                @unique
-  publicIdentifier String                @unique @map("public_identifier")
-  userId           String?               @map("user_id")
-  status           CardStatus            @default(UNREGISTERED)
-  publicUrl        String                @map("public_url")
-  createdAt        DateTime              @default(now()) @map("created_at")
-  updatedAt        DateTime              @updatedAt @map("updated_at")
-  user             User?                 @relation("CardOwner", fields: [userId], references: [id], onDelete: SetNull)
-  logs             NfcConfigurationLog[]
-  donations        Donation[]
+  id                      String                      @id @default(cuid())
+  uid                     String                      @unique
+  publicIdentifier        String                      @unique @map("public_identifier")
+  userId                  String?                     @map("user_id")
+  status                  CardStatus                  @default(UNREGISTERED)
+  publicToken             String                      @unique @map("public_token")
+  legacyPublicIdEnabled   Boolean                     @default(false) @map("legacy_public_id_enabled")
+  publicUrl               String                      @map("public_url")
+  configuredById          String?                     @map("configured_by_id")
+  configuredBy            User?                       @relation("CardConfiguredBy", fields: [configuredById], references: [id], onDelete: SetNull)
+  version                 Int                         @default(0)
+  writtenAt               DateTime?                   @map("written_at")
+  unlinkedAt              DateTime?                   @map("unlinked_at")
+  createdAt               DateTime                    @default(now()) @map("created_at")
+  updatedAt               DateTime                    @updatedAt @map("updated_at")
+  user                    User?                       @relation("CardOwner", fields: [userId], references: [id], onDelete: SetNull)
+  logs                    NfcConfigurationLog[]
+  reconfigurationRequests NfcReconfigurationRequest[]
+  donations               Donation[]
+
+  @@index([status])
   @@map("nfc_cards")
 }
 
 model NfcConfigurationLog {
-  id         String       @id @default(cuid())
-  tagId      String       @map("tag_id")
-  userId     String?      @map("user_id")
-  operatorId String       @map("operator_id")
-  action     NfcLogAction
-  createdAt  DateTime     @default(now()) @map("created_at")
-  tag        NfcCard      @relation(fields: [tagId], references: [id], onDelete: Cascade)
-  operator   User         @relation("OperatorLogs", fields: [operatorId], references: [id])
+  id             String       @id @default(cuid())
+  tagId          String       @map("tag_id")
+  userId         String?      @map("user_id")
+  previousUserId String?      @map("previous_user_id")
+  previousUser   User?        @relation("PreviousCardOwner", fields: [previousUserId], references: [id], onDelete: SetNull)
+  newUserId      String?      @map("new_user_id")
+  newUser        User?        @relation("NewCardOwner", fields: [newUserId], references: [id], onDelete: SetNull)
+  operatorId     String       @map("operator_id")
+  action         NfcLogAction
+  reason         String?
+  requestId      String?      @map("request_id")
+  metadata       Json?
+  createdAt      DateTime     @default(now()) @map("created_at")
+  tag            NfcCard      @relation(fields: [tagId], references: [id], onDelete: Restrict)
+  operator       User         @relation("OperatorLogs", fields: [operatorId], references: [id])
+
+  @@index([tagId, createdAt])
+  @@index([operatorId, createdAt])
   @@map("nfc_configuration_logs")
+}
+
+model NfcReconfigurationRequest {
+  id            String                @id @default(cuid())
+  tagId         String                @map("tag_id")
+  requestedById String                @map("requested_by_id")
+  approvedById  String?               @map("approved_by_id")
+  status        ReconfigurationStatus @default(PENDING)
+  reason        String?
+  approvedAt    DateTime?             @map("approved_at")
+  expiresAt     DateTime?             @map("expires_at")
+  createdAt     DateTime              @default(now()) @map("created_at")
+  tag           NfcCard               @relation(fields: [tagId], references: [id], onDelete: Restrict)
+  requestedBy   User                  @relation("RequestedReconfiguration", fields: [requestedById], references: [id], onDelete: Restrict)
+  approvedBy    User?                 @relation("ApprovedReconfiguration", fields: [approvedById], references: [id], onDelete: Restrict)
+
+  @@index([tagId, status])
+  @@map("nfc_reconfiguration_requests")
 }
 
 model Donation {
@@ -111,6 +175,7 @@ model Donation {
   user           User         @relation("DonorDonations", fields: [userId], references: [id])
   nfcCard        NfcCard      @relation(fields: [nfcCardId], references: [id])
   operator       User         @relation("OperatorDonations", fields: [operatorId], references: [id])
+
   @@map("donations")
 }
 
@@ -121,6 +186,7 @@ model Achievement {
   requiredDonations Int               @map("required_donations")
   icon              String?
   userAchievements  UserAchievement[]
+
   @@map("achievements")
 }
 
@@ -131,6 +197,7 @@ model UserAchievement {
   unlockedAt    DateTime    @default(now()) @map("unlocked_at")
   user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
   @@unique([userId, achievementId])
   @@map("user_achievements")
 }
@@ -144,6 +211,7 @@ model Campaign {
   endDate      DateTime              @map("end_date")
   status       CampaignStatus        @default(DRAFT)
   participants CampaignParticipant[]
+
   @@map("campaigns")
 }
 
@@ -154,6 +222,7 @@ model CampaignParticipant {
   joinedAt   DateTime @default(now()) @map("joined_at")
   campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@unique([campaignId, userId])
   @@map("campaign_participants")
 }

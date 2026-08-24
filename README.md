@@ -60,7 +60,7 @@ Consulte [backend/README.md](backend/README.md) para detalhes da API, papéis e 
 
 ## Rotas
 
-- `/p/:identifier` — carteirinha pública da pulseira.
+- `/p/:publicToken` — carteirinha pública da pulseira; o ID visual `PULSE-001` não é usado como localizador previsível.
 - `/login` — acesso à área do doador.
 - `/app` — visão geral da jornada.
 - `/app/carteirinha`, `/app/doacoes`, `/app/conquistas`, `/app/campanhas` — páginas privadas do doador.
@@ -72,6 +72,31 @@ As chamadas HTTP estão centralizadas em `src/services/`. A aplicação não ace
 O token retornado por `POST /api/auth/login` é armazenado no navegador e enviado como `Authorization: Bearer TOKEN`. Respostas 401 removem a sessão e levam o usuário de volta ao login.
 
 Os formatos de resposta são tipados em `src/types.ts`. Se o contrato real variar, ajuste os adaptadores em `src/services/` — sem espalhar `fetch` pelos componentes.
+
+### Aplicativo Android PULSE NFC
+
+O backend deste repositório é a fonte oficial para o aplicativo administrativo. O Android usa as rotas `/api/admin/nfc/*`, recebe a URL pública pronta e grava somente essa URL na tag. O vínculo começa como `pending_write` e só vira `active` após o Android gravar e reler a pulseira e chamar `/write`.
+
+Para testar com o backend local e o emulador Android:
+
+```powershell
+./gradlew.bat :app:assembleDebug "-PPULSE_API_URL=http://10.0.2.2:3000/" -PPULSE_DEMO_MODE=false
+```
+
+Em celular físico, substitua `10.0.2.2` pelo IPv4 do computador e mantenha os dois dispositivos na mesma rede. HTTP local deve ser usado apenas no build Android `debug`.
+
+## Preparação para hospedagem
+
+O frontend e a API podem ser hospedados separadamente:
+
+- frontend: defina `VITE_API_URL=https://api.seudominio.com` durante o build;
+- backend: configure `DATABASE_URL`, `JWT_SECRET`, `PUBLIC_WEB_URL=https://site.seudominio.com`, `FRONTEND_ORIGIN=https://site.seudominio.com` e `TRUST_PROXY=true`;
+- banco: PostgreSQL privado, com backup e sem porta pública;
+- frontend estático: configure fallback de todas as rotas, inclusive `/p/*`, para `index.html`;
+- backend: execute `npm run prisma:deploy` antes de iniciar a nova versão;
+- Android: compile com `PULSE_API_URL=https://api.seudominio.com/` e `PULSE_DEMO_MODE=false`.
+
+Use HTTPS tanto no site quanto na API. Consulte [backend/README.md](backend/README.md) para o contrato completo, migrations, Docker e checklist de produção.
 
 ## Verificação
 

@@ -1,0 +1,66 @@
+name: PULSE Web CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: pulse_test
+          POSTGRES_USER: pulse
+          POSTGRES_PASSWORD: pulse_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U pulse -d pulse_test"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+    env:
+      DATABASE_URL: postgresql://pulse:pulse_test_password@127.0.0.1:5432/pulse_test?schema=public
+      JWT_SECRET: ci-only-secret-with-more-than-32-characters
+      FRONTEND_ORIGIN: http://localhost:4173
+      PUBLIC_WEB_URL: http://localhost:4173
+      TRUST_PROXY: "false"
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+
+      - name: Validate frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+          npm audit --audit-level=high
+
+      - name: Install and generate backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm run prisma:generate
+
+      - name: Validate migrations and backend
+        working-directory: backend
+        run: |
+          npm run prisma:deploy
+          npm run build
+          npm run test:unit
+          npm run test:e2e
+          npm audit --audit-level=high
