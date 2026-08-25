@@ -37,6 +37,17 @@ docker compose up --build
 
 Nunca coloque `.env`, senha do banco ou JWT no Git.
 
+### Primeiro administrador em produção
+
+Em um banco novo, configure temporariamente `ADMIN_BOOTSTRAP_NAME`,
+`ADMIN_BOOTSTRAP_EMAIL` e `ADMIN_BOOTSTRAP_PASSWORD` (mínimo de 16 caracteres).
+O servidor cria o primeiro `ADMIN` somente quando ainda não existe nenhum.
+Para criar também um registro não sensível para demonstração do fluxo NFC, use
+`BOOTSTRAP_DEMO_DONOR=true`; ele cria **Doador de Teste** com identificador
+`DEMO-001` e senha aleatória não divulgada. Após confirmar a criação, remova as
+variáveis de bootstrap da hospedagem. Nunca use o seed de desenvolvimento em
+produção.
+
 ## Contrato do PULSE NFC
 
 Todas as rotas administrativas exigem `Authorization: Bearer TOKEN`.
