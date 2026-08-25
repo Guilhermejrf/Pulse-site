@@ -1,5 +1,7 @@
 import { Router } from 'express'
+import bcrypt from 'bcryptjs'
 import { z } from 'zod'
+import { prisma } from '../lib/prisma.js'
 import { authenticate, authorize, type AuthenticatedRequest } from '../middleware/auth.js'
 import { adminDonations, registerDonation } from '../services/donation.service.js'
 import {
@@ -17,6 +19,12 @@ export const adminRouter = Router()
 const tagSchema = z.object({ uid: z.string().min(4).max(128), userId: z.string().min(1).max(128) })
 const reconfigureSchema = z.object({ userId: z.string().min(1).max(128) })
 const searchSchema = z.object({ q: z.string().max(100).default('') })
+const createDonorSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().trim().email().max(254),
+  password: z.string().min(8).max(128),
+  donorCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,32}$/),
+})
 const donationSchema = z.object({
   nfcUid: z.string().min(4).max(128),
   donationType: z.enum(['WHOLE_BLOOD', 'PLATELETS', 'PLASMA']),
@@ -28,6 +36,30 @@ adminRouter.get('/donors', authorize('ADMIN', 'HEMOPE_OPERATOR'), async (req, re
   try {
     const { q } = searchSchema.parse(req.query)
     res.json(await searchDonors(q))
+  } catch (error) { next(error) }
+})
+
+adminRouter.post('/donors', authorize('ADMIN'), async (req, res, next) => {
+  try {
+    const input = createDonorSchema.parse(req.body)
+    const email = input.email.toLowerCase()
+    const existing = await prisma.user.findFirst({
+      where: { OR: [{ email }, { donorProfile: { is: { donorCode: input.donorCode } } }] },
+      select: { id: true },
+    })
+    if (existing) throw new HttpError(409, 'Já existe um doador com este e-mail ou código.', 'DONOR_ALREADY_EXISTS')
+    const donor = await prisma.user.create({
+      data: {
+        name: input.name,
+        email,
+        passwordHash: await bcrypt.hash(input.password, 12),
+        role: 'DONOR',
+        status: 'ACTIVE',
+        donorProfile: { create: { donorCode: input.donorCode } },
+      },
+      include: { donorProfile: true },
+    })
+    res.status(201).json({ id: donor.id, name: donor.name, email: donor.email, identifier: donor.donorProfile!.donorCode })
   } catch (error) { next(error) }
 })
 
