@@ -19,6 +19,11 @@ const bootstrapEnvironment = z.object({
 const prisma = new PrismaClient()
 
 async function main() {
+  if (process.env.ADMIN_BOOTSTRAP_ENABLED !== 'true') {
+    console.log('Bootstrap do administrador desativado; nenhuma alteração aplicada.')
+    return
+  }
+
   const input = bootstrapEnvironment.parse(process.env)
   const email = input.ADMIN_BOOTSTRAP_EMAIL.trim().toLowerCase()
 

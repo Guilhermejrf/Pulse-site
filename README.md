@@ -108,6 +108,11 @@ essas quatro variáveis. O comando recusa senhas fracas, não imprime a senha e
 não altera credenciais de um administrador já existente. Nunca execute o seed
 de demonstração em produção.
 
+No Render, `npm run start:migrate` também chama esse bootstrap antes de iniciar
+a API. Sem `ADMIN_BOOTSTRAP_ENABLED=true`, ele é um no-op seguro. No primeiro
+deploy, habilite-o temporariamente; confirme a criação nos logs e remova as
+credenciais do ambiente imediatamente depois.
+
 Use HTTPS tanto no site quanto na API. Consulte [backend/README.md](backend/README.md) para o contrato completo, migrations, Docker e checklist de produção.
 
 ## Verificação
